@@ -1,0 +1,11 @@
+# OTBR needs privileged (creates wpan0, sets ip6tables/ipset rules on the host)
+# and all three pods use hostNetwork, which the Talos default "baseline"
+# Pod Security level rejects.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: home-assistant
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged

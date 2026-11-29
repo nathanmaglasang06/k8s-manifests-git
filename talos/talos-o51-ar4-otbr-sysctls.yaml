@@ -1,0 +1,11 @@
+# Talos machine-config patch, applied by hand (Flux does not sync ./talos):
+#   talosctl -n 192.168.0.100 patch mc --patch @talos/talos-o51-ar4-otbr-sysctls.yaml --mode=no-reboot
+# Applied 2026-11-29 for the OpenThread Border Router in apps/home-assistant.
+machine:
+  sysctls:
+    # OpenThread Border Router (home-assistant ns): route between wpan0 and eno1
+    net.ipv6.conf.all.forwarding: "1"
+    # keep SLAAC/RAs on the LAN NIC working once forwarding is on
+    net.ipv6.conf.eno1.accept_ra: "2"
+    # learn routes (RIO) to other Thread networks advertised on the LAN
+    net.ipv6.conf.eno1.accept_ra_rt_info_max_plen: "64"

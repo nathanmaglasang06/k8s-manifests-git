@@ -24,3 +24,5 @@ resources:
   - sources/helmrepository-audiomuse.yaml
   - audiomuse/storage.yaml
   - audiomuse/helmrelease.yaml
+  - home-assistant/namespace.yaml
+  - home-assistant/helmrelease.yaml

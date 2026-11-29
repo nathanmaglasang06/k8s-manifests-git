@@ -1,0 +1,212 @@
+# Home Assistant + Matter Server + OpenThread Border Router, all on the
+# control-plane node, because the ESP32-C6 Thread radio (RCP firmware, Spinel
+# over its native USB-JTAG port) is plugged into that box.
+#
+# - All three use hostNetwork: Matter and Thread need IPv6 link-local, mDNS and
+#   the host's routing table (OTBR creates wpan0 and routes the Thread mesh
+#   prefix onto eno1).
+# - Matter Server WS (5580), OTBR REST (8081) and OTBR web (8080) listen on
+#   127.0.0.1 only; HA reaches them over localhost. Only HA (8123) is exposed.
+# - State is node-local hostPath under /var/lib (SQLite: never NFS on this
+#   cluster). It is NOT backed up by anything else; use HA's own backups.
+# - Host sysctls OTBR needs (ipv6 forwarding, eno1 accept_ra=2 and
+#   accept_ra_rt_info_max_plen=64) are set in the Talos machine config of
+#   talos-o51-ar4, not here.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: home-assistant
+  namespace: flux-system
+spec:
+  targetNamespace: home-assistant
+  releaseName: home-assistant
+  interval: 30m
+  chart:
+    spec:
+      chart: app-template
+      version: "5.0.1"
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  values:
+    defaultPodOptions:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeSelector:
+        kubernetes.io/hostname: talos-o51-ar4
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+
+    controllers:
+      homeassistant:
+        # hostNetwork: two pods can't both bind 8123
+        strategy: Recreate
+        initContainers:
+          # Seed a config on first start only, so HA trusts ingress-nginx's
+          # X-Forwarded-For. Never touches an existing configuration.yaml.
+          seed-config:
+            image:
+              repository: ghcr.io/home-assistant/home-assistant
+              tag: "2026.11.3"
+            command: ["/bin/sh", "-c"]
+            args:
+              - |
+                set -e
+                [ -f /config/configuration.yaml ] && { echo "config exists, leaving it"; exit 0; }
+                cat > /config/configuration.yaml <<'EOF'
+                default_config:
+
+                frontend:
+                  themes: !include_dir_merge_named themes
+
+                automation: !include automations.yaml
+                script: !include scripts.yaml
+                scene: !include scenes.yaml
+
+                http:
+                  use_x_forwarded_for: true
+                  trusted_proxies:
+                    # ingress-nginx pods; flannel SNATs pod->node-IP traffic
+                    # to the source node's address
+                    - 10.244.0.0/16
+                    - 192.168.0.100
+                    - 192.168.0.101
+                    - 192.168.0.102
+                    - 192.168.0.103
+                    - 192.168.0.104
+                EOF
+                mkdir -p /config/themes
+                [ -f /config/automations.yaml ] || echo '[]' > /config/automations.yaml
+                touch /config/scripts.yaml /config/scenes.yaml
+                echo "seeded /config"
+        containers:
+          main:
+            image:
+              repository: ghcr.io/home-assistant/home-assistant
+              tag: "2026.11.3"
+            env:
+              TZ: "Australia/Sydney"
+            resources:
+              requests: { cpu: 250m, memory: 512Mi }
+              limits: { memory: 2Gi }
+
+      matter:
+        strategy: Recreate
+        containers:
+          main:
+            # What HA's official Matter Server add-on (app-matter-server 9.3.0) wraps
+            image:
+              repository: ghcr.io/matter-js/matterjs-server
+              tag: "1.6.1"
+            args:
+              - --storage-path
+              - /data
+              - --primary-interface
+              - eno1
+              # Unauthenticated WebSocket API: localhost only, HA uses ws://127.0.0.1:5580/ws
+              - --listen-address
+              - 127.0.0.1
+            env:
+              TZ: "Australia/Sydney"
+            securityContext:
+              # image defaults to an unprivileged user; the hostPath dir is root-owned
+              runAsUser: 0
+              runAsGroup: 0
+            probes:
+              liveness: { enabled: false }
+              readiness: { enabled: false }
+              startup: { enabled: false }
+            resources:
+              requests: { cpu: 100m, memory: 256Mi }
+              limits: { memory: 1Gi }
+
+      otbr:
+        strategy: Recreate
+        containers:
+          main:
+            image:
+              repository: openthread/border-router
+              tag: sha-cabfe77  # main @ 2026-11-28
+            env:
+              # ESP32-C6 RCP, firmware from ~/github/c6-rcp on deskpc (ESP-IDF 5.5.6).
+              # Baud rate is ignored over USB-JTAG but the URL needs one.
+              OT_RCP_DEVICE: "spinel+hdlc+uart:///dev/ttyRCP?uart-baudrate=460800"
+              OT_INFRA_IF: eno1
+              OT_THREAD_IF: wpan0
+              OT_LOG_LEVEL: "5"  # notice; 7 (default) is debug
+              OT_REST_LISTEN_ADDR: 127.0.0.1
+              OT_WEB_LISTEN_ADDR: 127.0.0.1
+            securityContext:
+              privileged: true
+            probes:
+              liveness: { enabled: false }
+              readiness: { enabled: false }
+              startup: { enabled: false }
+            resources:
+              requests: { cpu: 50m, memory: 64Mi }
+              limits: { memory: 256Mi }
+
+    service:
+      main:
+        controller: homeassistant
+        ports:
+          http:
+            port: 8123
+
+    ingress:
+      main:
+        enabled: true
+        className: nginx
+        annotations:
+          # HA's frontend holds one long-lived WebSocket
+          nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+          nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+        hosts:
+          - host: ha.home.lab
+            paths:
+              - path: /
+                pathType: Prefix
+                service:
+                  identifier: main
+                  port: http
+
+    persistence:
+      config:
+        type: hostPath
+        hostPath: /var/lib/homeassistant
+        hostPathType: DirectoryOrCreate
+        advancedMounts:
+          homeassistant:
+            seed-config:
+              - path: /config
+            main:
+              - path: /config
+      matter-data:
+        type: hostPath
+        hostPath: /var/lib/matter-server
+        hostPathType: DirectoryOrCreate
+        advancedMounts:
+          matter:
+            main:
+              - path: /data
+      otbr-data:
+        type: hostPath
+        hostPath: /var/lib/otbr
+        hostPathType: DirectoryOrCreate
+        advancedMounts:
+          otbr:
+            main:
+              - path: /data
+      rcp:
+        # By-id so a re-enumeration (ttyACM1 etc.) can't point OTBR at the wrong device.
+        # Pod stays ContainerCreating until the C6 is plugged into talos-o51-ar4.
+        type: hostPath
+        hostPath: /dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_10:BD:A3:B0:2C:2C-if00
+        hostPathType: CharDevice
+        advancedMounts:
+          otbr:
+            main:
+              - path: /dev/ttyRCP
