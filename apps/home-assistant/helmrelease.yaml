@@ -45,8 +45,17 @@ spec:
         # hostNetwork: two pods can't both bind 8123
         strategy: Recreate
         initContainers:
-          # Seed a config on first start only, so HA trusts ingress-nginx's
-          # X-Forwarded-For. Never touches an existing configuration.yaml.
+          # First start only: seed configuration.yaml, and HTTP settings that
+          # trust ingress-nginx's X-Forwarded-For (else every request via
+          # ha.home.lab gets 400). Never touches files that already exist.
+          #
+          # Since 2026.11, HA keeps HTTP settings in .storage/http, not YAML.
+          # An `http:` YAML block is imported once as an unconfirmed "pending"
+          # trial that reverts unless an admin confirms it within 5 minutes,
+          # impossible before onboarding, so write a confirmed ("stable")
+          # config instead. Schema = http store v3.1 in HA 2026.11.
+          # trusted_proxies: ingress-nginx pods; flannel SNATs pod->node-IP
+          # traffic to the source node's address.
           seed-config:
             image:
               repository: ghcr.io/home-assistant/home-assistant
@@ -55,8 +64,47 @@ spec:
             args:
               - |
                 set -e
-                [ -f /config/configuration.yaml ] && { echo "config exists, leaving it"; exit 0; }
-                cat > /config/configuration.yaml <<'EOF'
+                mkdir -p /config/.storage /config/themes
+                if [ -f /config/.storage/http ]; then
+                  echo ".storage/http exists, leaving it"
+                else
+                  cat > /config/.storage/http <<'EOF'
+                {
+                  "version": 3,
+                  "minor_version": 1,
+                  "key": "http",
+                  "data": {
+                    "stable": {
+                      "server_port": 8123,
+                      "use_x_forwarded_for": true,
+                      "trusted_proxies": [
+                        "10.244.0.0/16",
+                        "192.168.0.100/32",
+                        "192.168.0.101/32",
+                        "192.168.0.102/32",
+                        "192.168.0.103/32",
+                        "192.168.0.104/32"
+                      ],
+                      "cors_allowed_origins": ["https://cast.home-assistant.io"],
+                      "login_attempts_threshold": -1,
+                      "ip_ban_enabled": true,
+                      "ssl_profile": "intermediate_v6",
+                      "use_x_frame_options": true,
+                      "created_at": "2026-11-29T00:00:00+00:00",
+                      "error": null,
+                      "error_message": null
+                    },
+                    "pending": null,
+                    "yaml_migration_done": true
+                  }
+                }
+                EOF
+                  echo "seeded .storage/http"
+                fi
+                if [ -f /config/configuration.yaml ]; then
+                  echo "configuration.yaml exists, leaving it"
+                else
+                  cat > /config/configuration.yaml <<'EOF'
                 default_config:
 
                 frontend:
@@ -65,23 +113,11 @@ spec:
                 automation: !include automations.yaml
                 script: !include scripts.yaml
                 scene: !include scenes.yaml
-
-                http:
-                  use_x_forwarded_for: true
-                  trusted_proxies:
-                    # ingress-nginx pods; flannel SNATs pod->node-IP traffic
-                    # to the source node's address
-                    - 10.244.0.0/16
-                    - 192.168.0.100
-                    - 192.168.0.101
-                    - 192.168.0.102
-                    - 192.168.0.103
-                    - 192.168.0.104
                 EOF
-                mkdir -p /config/themes
-                [ -f /config/automations.yaml ] || echo '[]' > /config/automations.yaml
-                touch /config/scripts.yaml /config/scenes.yaml
-                echo "seeded /config"
+                  [ -f /config/automations.yaml ] || echo '[]' > /config/automations.yaml
+                  touch /config/scripts.yaml /config/scenes.yaml
+                  echo "seeded configuration.yaml"
+                fi
         containers:
           main:
             image:
