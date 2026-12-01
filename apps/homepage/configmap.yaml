@@ -56,6 +56,11 @@ data:
                 href: http://beets.home.lab
                 description: Music tagging & organization
                 siteMonitor: http://beets.home.lab
+            - AudioMuse:
+                icon: mdi-playlist-music
+                href: http://audiomuse.home.lab
+                description: AI playlists from your music library
+                siteMonitor: http://audiomuse.home.lab
 
         - Infrastructure:
             - Portainer:
@@ -73,6 +78,22 @@ data:
                 href: http://bambuddy.home.lab
                 description: 3D printer management
                 siteMonitor: http://bambuddy.home.lab
+
+        - Home:
+            - Home Assistant:
+                icon: home-assistant-alt.png
+                href: http://ha.home.lab
+                description: Home automation, Matter & Thread
+                siteMonitor: http://ha.home.lab
+            - Todo:
+                icon: mdi-checkbox-marked-outline
+                description: todo-tui sync server (no web UI)
+                siteMonitor: http://todo.home.lab/healthz
+            - X3 Dashboard:
+                icon: mdi-tablet-dashboard
+                href: http://dash.home.lab
+                description: Xteink X3 e-ink screens (preview)
+                siteMonitor: http://dash.home.lab/healthz
 
     - Monitoring:
         - qBittorrent:
