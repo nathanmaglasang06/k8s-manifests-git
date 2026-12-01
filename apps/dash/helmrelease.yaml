@@ -54,6 +54,13 @@ spec:
                   secretKeyRef:
                     name: dash-token
                     key: token
+              # Read-only UniFi Network API key, also made by hand:
+              #   kubectl -n dash create secret generic unifi --from-literal=api-key=...
+              UNIFI_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: unifi
+                    key: api-key
             probes:
               liveness:
                 enabled: true
