@@ -1,0 +1,96 @@
+# homelab-dash (github.com/nathanmaglasang06/homelab-dash): renders homelab
+# and todo screens for the Xteink X3 e-ink dashboard. Stateless; preview
+# at http://dash.home.lab.
+#
+# DASH_TOKEN (required on POST /todo/.../toggle) comes from a Secret made
+# by hand, since this repo has no secrets tooling:
+#   kubectl -n dash create secret generic dash-token --from-literal=token=...
+# Create it before the first deploy, or the pod waits in
+# CreateContainerConfigError.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: dash
+  namespace: flux-system
+spec:
+  targetNamespace: dash
+  releaseName: dash
+  interval: 30m
+  install:
+    createNamespace: true
+  chart:
+    spec:
+      chart: app-template
+      version: "5.0.1"
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  values:
+    serviceAccount:
+      dash: {}
+    controllers:
+      main:
+        serviceAccount:
+          identifier: dash
+        pod:
+          # Needed to read Flux objects (rbac.yaml); chart default is false.
+          automountServiceAccountToken: true
+          securityContext:
+            runAsUser: 65532
+            runAsGroup: 65532
+            runAsNonRoot: true
+            seccompProfile: { type: RuntimeDefault }
+        containers:
+          main:
+            image:
+              repository: ghcr.io/nathanmaglasang06/homelab-dash
+              tag: latest
+              pullPolicy: Always
+            env:
+              TZ: "Australia/Sydney"
+              DASH_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: dash-token
+                    key: token
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: { path: /healthz, port: 8080 }
+                  periodSeconds: 20
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: { path: /healthz, port: 8080 }
+                  periodSeconds: 10
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests: { cpu: 10m, memory: 32Mi }
+              limits: { cpu: 500m, memory: 128Mi }
+
+    service:
+      main:
+        controller: main
+        ports:
+          main:
+            port: 8080
+
+    ingress:
+      main:
+        enabled: true
+        className: nginx
+        hosts:
+          - host: dash.home.lab
+            paths:
+              - path: /
+                pathType: Prefix
+                service:
+                  identifier: main
+                  port: main
