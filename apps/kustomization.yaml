@@ -23,6 +23,7 @@ resources:
   - todo/helmrelease.yaml
   - dash/rbac.yaml
   - dash/helmrelease.yaml
+  - dash/prometheusrule.yaml
   - sources/helmrepository-audiomuse.yaml
   - audiomuse/storage.yaml
   - audiomuse/helmrelease.yaml

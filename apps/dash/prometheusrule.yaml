@@ -1,0 +1,40 @@
+# Alerts for the Xteink X3 dashboard, from the metrics homelab-dash records
+# each time the device fetches a screen. The release label is what
+# kube-prometheus-stack's ruleSelector matches.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: dash-device
+  namespace: dash
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: dash-device
+      rules:
+        # The device refreshes every 15 minutes, so 45 minutes is three missed
+        # refreshes. It also fires while the X3 is used as a reader, since it
+        # only checks in from dashboard mode. max_over_time spans dash
+        # restarts, which reset the metric until the device next checks in.
+        - alert: DashDeviceStale
+          expr: |
+            time() - max(max_over_time(dash_device_last_seen_timestamp_seconds[6h])) > 45 * 60
+              or absent_over_time(dash_device_last_seen_timestamp_seconds[6h])
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: The X3 dashboard hasn't checked in for over 45 minutes.
+            description: >-
+              It may be flat, out of Wi-Fi range, in reader mode, or unable to
+              reach dash.home.lab.
+        # The header shows "Charge me" from 15%; below 10% the device stops
+        # refreshing on its own.
+        - alert: DashDeviceBatteryLow
+          expr: max(dash_device_battery_percent) <= 15
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The X3 dashboard battery is at {{ $value }}%."
+            description: It stops refreshing below 10%. Charge it.

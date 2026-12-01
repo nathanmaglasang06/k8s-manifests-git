@@ -82,6 +82,19 @@ spec:
           main:
             port: 8080
 
+    # Scraped for dash_device_last_seen_timestamp_seconds and
+    # dash_device_battery_percent (alerts in prometheusrule.yaml). The release
+    # label is what kube-prometheus-stack's serviceMonitorSelector matches.
+    serviceMonitor:
+      main:
+        labels:
+          release: kube-prometheus-stack
+        serviceName: dash
+        endpoints:
+          - port: main
+            path: /metrics
+            interval: 1m
+
     ingress:
       main:
         enabled: true
