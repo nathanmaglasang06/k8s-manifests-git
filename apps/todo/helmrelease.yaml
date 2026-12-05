@@ -33,6 +33,16 @@ spec:
             runAsGroup: 988
             runAsNonRoot: true
             seccompProfile: { type: RuntimeDefault }
+          # Keep off g2 until its EPHEMERAL partition is wiped: it hangs on
+          # image pulls and has unclean restarts. Any other worker is fine.
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: NotIn
+                        values: ["g2"]
         containers:
           main:
             image:
