@@ -1,4 +1,4 @@
-# k8s-manifests-git
+# k8s-manifests-git - README BY CLAUDE
 
 K8s config files for my Talos homelab cluster — reconciled by [Flux](https://fluxcd.io/).
 
