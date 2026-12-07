@@ -1,0 +1,130 @@
+# skincare-log (github.com/nathanmaglasang06/skincare-log): tracks tretinoin,
+# azelaic acid, hair washes and body exfoliation, logged from the web page at
+# http://skin.home.lab or the Xteink X3 skincare display.
+#
+# State is one JSON file on /data, so a single replica with Recreate.
+#
+# SKIN_TOKEN (required on the device's /api POSTs) comes from a Secret made
+# by hand, since this repo has no secrets tooling:
+#   kubectl create namespace skincare
+#   kubectl -n skincare create secret generic skin-token --from-literal=token=...
+# Create it before the first deploy, or the pod waits in
+# CreateContainerConfigError.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: skincare
+  namespace: flux-system
+spec:
+  targetNamespace: skincare
+  releaseName: skincare
+  interval: 30m
+  install:
+    createNamespace: true
+  chart:
+    spec:
+      chart: app-template
+      version: "5.0.1"
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  values:
+    controllers:
+      main:
+        strategy: Recreate
+        pod:
+          securityContext:
+            # Matches the owner of the NFS share, as for todo.
+            runAsUser: 977
+            runAsGroup: 988
+            runAsNonRoot: true
+            seccompProfile: { type: RuntimeDefault }
+          # Keep off g2, as for todo (image-pull hangs on its EPHEMERAL partition).
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: NotIn
+                        values: ["g2"]
+        containers:
+          main:
+            image:
+              repository: ghcr.io/nathanmaglasang06/skincare-log
+              tag: latest
+              pullPolicy: Always
+            env:
+              TZ: "Australia/Sydney"
+              DATA_DIR: /data
+              # A skin day starts at 4 am; keep in step with the display's config.h.
+              DAY_START_HOUR: "4"
+              TRET_EVERY: "2"
+              AZELAIC_EVERY: "1"
+              SKIN_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: skin-token
+                    key: token
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: { path: /healthz, port: 8080 }
+                  periodSeconds: 20
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: { path: /healthz, port: 8080 }
+                  periodSeconds: 10
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests: { cpu: 5m, memory: 16Mi }
+              limits: { cpu: 200m, memory: 64Mi }
+
+    service:
+      main:
+        controller: main
+        ports:
+          main:
+            port: 8080
+
+    serviceMonitor:
+      main:
+        labels:
+          release: kube-prometheus-stack
+        serviceName: skincare
+        endpoints:
+          - port: main
+            path: /metrics
+            interval: 5m
+
+    ingress:
+      main:
+        enabled: true
+        className: nginx
+        hosts:
+          - host: skin.home.lab
+            paths:
+              - path: /
+                pathType: Prefix
+                service:
+                  identifier: main
+                  port: main
+
+    persistence:
+      data:
+        enabled: true
+        type: persistentVolumeClaim
+        # Retain class: deleting the app never deletes the log.
+        storageClass: nfs-cluster-backups
+        accessMode: ReadWriteOnce
+        size: 1Gi
+        globalMounts:
+          - path: /data

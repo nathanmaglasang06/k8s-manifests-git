@@ -24,6 +24,7 @@ resources:
   - dash/rbac.yaml
   - dash/helmrelease.yaml
   - dash/prometheusrule.yaml
+  - skincare/helmrelease.yaml
   - sources/helmrepository-audiomuse.yaml
   - audiomuse/storage.yaml
   - audiomuse/helmrelease.yaml
