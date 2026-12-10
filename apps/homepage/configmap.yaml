@@ -19,16 +19,25 @@ data:
                 href: http://jellyfin.home.lab
                 description: Movies & TV streaming
                 siteMonitor: http://jellyfin.home.lab
+                namespace: media
+                app: jellyfin
+                podSelector: "app.kubernetes.io/instance=jellyfin"
             - Navidrome:
                 icon: navidrome.png
                 href: http://navidrome.home.lab
                 description: Music streaming
                 siteMonitor: http://navidrome.home.lab
+                namespace: media
+                app: navidrome
+                podSelector: "app.kubernetes.io/instance=navidrome"
             - Immich:
                 icon: immich.png
                 href: http://immich.home.lab
                 description: Photo library
                 siteMonitor: http://immich.home.lab
+                namespace: media
+                app: immich
+                podSelector: "app.kubernetes.io/instance in (immich, immich-postgres)"
 
         - Media Management:
             - Radarr:
@@ -36,31 +45,49 @@ data:
                 href: http://radarr.home.lab
                 description: Movie collection
                 siteMonitor: http://radarr.home.lab
+                namespace: media
+                app: radarr
+                podSelector: "app.kubernetes.io/instance=radarr"
             - Sonarr:
                 icon: sonarr.png
                 href: http://sonarr.home.lab
                 description: TV collection
                 siteMonitor: http://sonarr.home.lab
+                namespace: media
+                app: sonarr
+                podSelector: "app.kubernetes.io/instance=sonarr"
             - Lidarr:
                 icon: lidarr.png
                 href: http://lidarr.home.lab
                 description: Music collection
                 siteMonitor: http://lidarr.home.lab
+                namespace: media
+                app: lidarr
+                podSelector: "app.kubernetes.io/instance=lidarr"
             - Prowlarr:
                 icon: prowlarr.png
                 href: http://prowlarr.home.lab
                 description: Indexer management
                 siteMonitor: http://prowlarr.home.lab
+                namespace: media
+                app: prowlarr
+                podSelector: "app.kubernetes.io/instance=prowlarr"
             - Beets:
                 icon: beets.png
                 href: http://beets.home.lab
                 description: Music tagging & organization
                 siteMonitor: http://beets.home.lab
+                namespace: media
+                app: beets
+                podSelector: "app.kubernetes.io/instance=beets"
             - AudioMuse:
                 icon: mdi-playlist-music
                 href: http://audiomuse.home.lab
                 description: AI playlists from your music library
                 siteMonitor: http://audiomuse.home.lab
+                namespace: media
+                app: audiomuse
+                podSelector: "app.kubernetes.io/instance=audiomuse"
 
         - Infrastructure:
             - Portainer:
@@ -68,16 +95,25 @@ data:
                 href: http://portainer.home.lab
                 description: Cluster visibility
                 siteMonitor: http://portainer.home.lab
+                namespace: portainer
+                app: portainer
+                podSelector: "app.kubernetes.io/name=portainer"
             - Grafana:
                 icon: grafana.png
                 href: http://grafana.home.lab
                 description: Monitoring
                 siteMonitor: http://grafana.home.lab
+                namespace: monitoring
+                app: grafana
+                podSelector: "app.kubernetes.io/name=grafana"
             - Bambuddy:
                 icon: bambu-lab.png
                 href: http://bambuddy.home.lab
                 description: 3D printer management
                 siteMonitor: http://bambuddy.home.lab
+                namespace: media
+                app: bambuddy
+                podSelector: "app.kubernetes.io/instance=bambuddy"
 
         - Home:
             - Home Assistant:
@@ -85,15 +121,32 @@ data:
                 href: http://ha.home.lab
                 description: Home automation, Matter & Thread
                 siteMonitor: http://ha.home.lab
+                namespace: home-assistant
+                app: home-assistant
+                podSelector: "app.kubernetes.io/instance=home-assistant"
             - Todo:
                 icon: mdi-checkbox-marked-outline
                 description: todo-tui sync server (no web UI)
                 siteMonitor: http://todo.home.lab/healthz
+                namespace: todo
+                app: todo
+                podSelector: "app.kubernetes.io/instance=todo"
             - X3 Dashboard:
                 icon: mdi-tablet-dashboard
                 href: http://dash.home.lab
                 description: Xteink X3 e-ink screens (preview)
                 siteMonitor: http://dash.home.lab/healthz
+                namespace: dash
+                app: dash
+                podSelector: "app.kubernetes.io/instance=dash"
+            - Skincare:
+                icon: mdi-face-woman-shimmer
+                href: http://skin.home.lab
+                description: Tretinoin, azelaic, hair & body log (X3 display)
+                siteMonitor: http://skin.home.lab/healthz
+                namespace: skincare
+                app: skincare
+                podSelector: "app.kubernetes.io/instance=skincare"
 
     - Monitoring:
         - qBittorrent:
@@ -101,6 +154,9 @@ data:
             href: http://qbittorrent.home.lab
             description: Downloads
             siteMonitor: http://qbittorrent.home.lab
+            namespace: media
+            app: qbittorrent
+            podSelector: "app.kubernetes.io/instance=qbittorrent"
             widget:
               type: qbittorrent
               url: http://qbittorrent.media.svc.cluster.local:8080
@@ -150,6 +206,64 @@ data:
               url: http://immich-server.media.svc.cluster.local:2283
               key: "{{HOMEPAGE_VAR_IMMICH_API_KEY}}"
               version: 2
+
+    - Cluster:
+        - Prometheus:
+            icon: prometheus.png
+            description: Metrics & scrape targets
+            siteMonitor: http://kube-prometheus-stack-prometheus.monitoring.svc:9090/-/healthy
+            namespace: monitoring
+            app: prometheus
+            podSelector: "app.kubernetes.io/name in (prometheus, prometheus-node-exporter, kube-state-metrics, kube-prometheus-stack-prometheus-operator)"
+            widget:
+              type: prometheus
+              url: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+        - Alertmanager:
+            icon: alertmanager.png
+            description: Alert routing
+            siteMonitor: http://kube-prometheus-stack-alertmanager.monitoring.svc:9093/-/healthy
+            namespace: monitoring
+            app: alertmanager
+            podSelector: "app.kubernetes.io/name=alertmanager"
+        - Loki:
+            icon: loki.png
+            description: Logs (with Promtail on every node)
+            siteMonitor: http://loki-gateway.monitoring.svc
+            namespace: monitoring
+            app: loki
+            podSelector: "app.kubernetes.io/name in (loki, promtail)"
+        - Flux:
+            icon: flux-cd.png
+            description: GitOps from k8s-manifests-git
+            namespace: flux-system
+            app: flux
+            podSelector: "app.kubernetes.io/part-of=flux"
+        - ingress-nginx:
+            icon: nginx.png
+            description: "*.home.lab ingress on 192.168.0.200"
+            siteMonitor: http://ingress-nginx-controller.ingress-nginx.svc/healthz
+            namespace: ingress-nginx
+            app: ingress-nginx
+            podSelector: "app.kubernetes.io/instance=ingress-nginx"
+        - MetalLB:
+            icon: mdi-lan-connect
+            description: LoadBalancer IPs
+            namespace: metallb-system
+            app: metallb
+            podSelector: "app.kubernetes.io/instance=metallb"
+        - FlareSolverr:
+            icon: flaresolverr.png
+            description: Cloudflare solver for Prowlarr
+            siteMonitor: http://flaresolverr.media.svc:8191
+            namespace: media
+            app: flaresolverr
+            podSelector: "app.kubernetes.io/instance=flaresolverr"
+        - GitHub activity:
+            icon: github.png
+            description: gh-activity job
+            namespace: gh-activity
+            app: gh-activity
+            podSelector: "app=gh-activity"
 
   bookmarks.yaml: |
     []
